@@ -1,0 +1,23 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data          # persists ChromaDB across restarts
+      - ./.env:/app/.env
+    environment:
+      - VECTOR_STORE=chroma
+      - CHROMA_PERSIST_DIR=/app/data/chroma_db
+    restart: unless-stopped
+
+  # Optional: simple chat UI (swap for your own frontend)
+  ui:
+    image: ghcr.io/open-webui/open-webui:main
+    ports:
+      - "3000:8080"
+    environment:
+      - OPENAI_API_BASE_URL=http://api:8000
+    depends_on:
+      - api
+    restart: unless-stopped

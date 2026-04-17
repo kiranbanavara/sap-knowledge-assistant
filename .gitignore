@@ -1,0 +1,18 @@
+.env
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+# local vector store — not committed
+data/chroma_db/
+# client documents — never committed
+data/client_docs/
+# local project notes — not committed
+docs/
+*.log
+.DS_Store

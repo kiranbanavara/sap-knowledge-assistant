@@ -1,0 +1,176 @@
+"""
+FastAPI app — three endpoints:
+
+  POST /chat       — ask a question, get an answer + sources
+  POST /ingest     — upload a document to the knowledge base
+  GET  /health     — liveness + chunk count
+"""
+
+import json
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from src.config import settings
+from src.assistant.chain import KnowledgeAssistant
+from src.ingestion.pipeline import ingest_bytes
+from src.vectorstore import get_vector_store
+
+app = FastAPI(
+    title="SAP Knowledge Assistant",
+    description="AI-powered SAP documentation assistant — ChromaDB / HANA Vector",
+    version="0.1.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+assistant = KnowledgeAssistant()
+
+
+# ── Request / Response models ──────────────────────────────────────────────
+
+class ChatRequest(BaseModel):
+    question: str
+    process_area: str | None = None
+    language: str | None = None
+    stream: bool = False
+
+
+class ChatResponse(BaseModel):
+    answer: str
+    sources: list[dict]
+    tokens_used: int
+
+
+class IngestResponse(BaseModel):
+    files_processed: int
+    chunks_stored: int
+    source: str
+
+
+class HealthResponse(BaseModel):
+    status: str
+    vector_store: str
+    chunks_indexed: int
+
+
+# ── Endpoints ──────────────────────────────────────────────────────────────
+
+@app.post("/chat", response_model=ChatResponse)
+async def chat(request: ChatRequest):
+    """
+    Ask a question against the SAP knowledge base.
+
+    Optionally filter by process_area (e.g. 'procure-to-pay')
+    or language ('en' | 'de') to improve retrieval precision.
+    """
+    if request.stream:
+        return _stream_response(request)
+
+    try:
+        result = assistant.ask(
+            question=request.question,
+            process_area=request.process_area,
+            language=request.language,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    return ChatResponse(
+        answer=result.answer,
+        sources=[
+            {
+                "source": s.source,
+                "page": s.page,
+                "process_area": s.process_area,
+                "score": round(s.score, 3),
+            }
+            for s in result.sources
+        ],
+        tokens_used=result.tokens_used,
+    )
+
+
+def _stream_response(request: ChatRequest):
+    """Server-sent events stream for real-time chat UI."""
+
+    def generate():
+        for chunk in assistant.ask_stream(
+            question=request.question,
+            process_area=request.process_area,
+            language=request.language,
+        ):
+            if isinstance(chunk, str):
+                yield f"data: {json.dumps({'type': 'text', 'content': chunk})}\n\n"
+            elif isinstance(chunk, dict):
+                yield f"data: {json.dumps({'type': 'done', **chunk})}\n\n"
+
+    return StreamingResponse(generate(), media_type="text/event-stream")
+
+
+@app.post("/ingest", response_model=IngestResponse)
+async def ingest(
+    file: UploadFile = File(...),
+    process_area: str | None = Form(default=None),
+):
+    """
+    Upload a document (PDF, DOCX, HTML, TXT) to the knowledge base.
+
+    process_area: optional hint — if omitted, auto-detected from content.
+    Supported values: procure-to-pay, order-to-cash, finance, inventory, hr, general
+    """
+    content = await file.read()
+
+    try:
+        result = ingest_bytes(
+            file_bytes=content,
+            filename=file.filename or "upload",
+            process_area=process_area,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    return IngestResponse(
+        files_processed=result["files_processed"],
+        chunks_stored=result["chunks_stored"],
+        source=result.get("source", file.filename or "upload"),
+    )
+
+
+@app.get("/health", response_model=HealthResponse)
+async def health():
+    """Liveness check — also reports how many chunks are indexed."""
+    try:
+        store = get_vector_store()
+        count = store.count()
+    except Exception:
+        count = -1
+
+    return HealthResponse(
+        status="ok",
+        vector_store=settings.vector_store,
+        chunks_indexed=count,
+    )
+
+
+app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
+
+# ── Entry point ────────────────────────────────────────────────────────────
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(
+        "src.api.main:app",
+        host=settings.api_host,
+        port=settings.api_port,
+        reload=True,
+    )

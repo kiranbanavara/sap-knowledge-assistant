@@ -1,0 +1,18 @@
+{
+  "files": {
+    "goods_receipt_guide.md": {
+      "chunk_count": 9,
+      "hash": "20c00cb4272ce93431349eb91edf34b14921793c20a7c4fc9d66313df57f27cd",
+      "ingested_at": "2026-04-17T19:22:32Z",
+      "process_area": "procure-to-pay"
+    },
+    "purchase_requisition_guide.md": {
+      "chunk_count": 8,
+      "hash": "3c3c8383be735bf6e207a7cdf32ed33814b795d637256ba2b922a0fc700413c3",
+      "ingested_at": "2026-04-17T19:22:01Z",
+      "process_area": "procure-to-pay"
+    }
+  },
+  "updated_at": "2026-04-17T19:22:32Z",
+  "version": 1
+}
