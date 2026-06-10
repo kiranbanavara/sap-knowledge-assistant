@@ -105,12 +105,18 @@ document.addEventListener('DOMContentLoaded', () => {
                   // Finalizing the chunk
                   let sourcesHtml = '';
                   if (data.sources && data.sources.length > 0) {
+                    const seen = new Set();
                     sourcesHtml = '<div class="sources-container">';
                     data.sources.forEach(s => {
+                      // Page numbers only exist for paginated formats (PDF);
+                      // one pill per document, not per retrieved chunk.
+                      const label = s.page != null ? `${s.source} (p. ${s.page})` : s.source;
+                      if (seen.has(label)) return;
+                      seen.add(label);
                       sourcesHtml += `
                         <div class="source-pill tooltip">
                           <i class="ri-file-text-line"></i>
-                          <span>${s.source} (p. ${s.page})</span>
+                          <span>${label}</span>
                         </div>
                       `;
                     });
