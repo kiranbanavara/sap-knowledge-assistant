@@ -120,8 +120,8 @@ class TestChromaFilterBuilding:
 
     def _make_store(self):
         with patch("src.vectorstore.chroma_store.OpenAIEmbeddings"), \
-             patch("src.vectorstore.chroma_store.chromadb.PersistentClient"), \
-             patch("src.vectorstore.chroma_store.Chroma") as mock_chroma:
+             patch("chromadb.PersistentClient"), \
+             patch("langchain_chroma.Chroma") as mock_chroma:
             from src.vectorstore.chroma_store import ChromaVectorStore
             store = ChromaVectorStore()
             store._store.similarity_search_with_relevance_scores.return_value = []

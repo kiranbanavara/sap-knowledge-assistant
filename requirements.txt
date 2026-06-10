@@ -1,0 +1,4 @@
+# Cloud Foundry python buildpack entry point — installs the package with the
+# slim SAP HANA backend (no chromadb/onnxruntime). Local dev uses
+# `pip install -e ".[dev]"` instead; see pyproject.toml.
+.[hana]

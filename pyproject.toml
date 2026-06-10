@@ -11,10 +11,8 @@ dependencies = [
     "anthropic>=0.40.0",
     "langchain>=0.3.0",
     "langchain-anthropic>=0.3.0",
-    "langchain-chroma>=0.1.4",
     "langchain-openai>=0.2.0",       # for embeddings (text-embedding-3-small)
     "langchain-community>=0.3.0",
-    "chromadb>=0.5.0",
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
     "python-multipart>=0.0.12",
@@ -29,11 +27,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Pick (at least) one vector store backend:
+chroma = [
+    "chromadb>=0.5.0",              # local demo / dev — heavy (pulls onnxruntime)
+    "langchain-chroma>=0.1.4",
+]
 hana = [
-    "hdbcli>=2.21.0",               # SAP HANA client — swap ChromaDB in 2 lines
+    "hdbcli>=2.21.0",               # SAP HANA Cloud — the slim BTP install
     "langchain-hana>=0.1.0",
 ]
 dev = [
+    "sap-knowledge-assistant[chroma]",  # tests build the app against the chroma default
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
     "httpx>=0.27.0",

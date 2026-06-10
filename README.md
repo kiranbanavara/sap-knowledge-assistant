@@ -39,7 +39,7 @@ Documents (PDF, DOCX, HTML, Markdown)
 # 1. Clone and install
 git clone https://github.com/yourusername/sap-knowledge-assistant
 cd sap-knowledge-assistant
-pip install -e .
+pip install -e ".[chroma]"      # local ChromaDB backend
 
 # 2. Configure
 cp .env.example .env

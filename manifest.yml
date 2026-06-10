@@ -1,0 +1,17 @@
+---
+applications:
+  - name: sap-knowledge-assistant
+    memory: 1G
+    disk_quota: 2G
+    instances: 1
+    buildpacks:
+      - python_buildpack
+    random-route: true
+    health-check-type: http
+    health-check-http-endpoint: /health
+    timeout: 120
+    services:
+      - sap-kb-hana-creds        # user-provided service with HANA DB credentials
+    env:
+      VECTOR_STORE: hana
+      # ANTHROPIC_API_KEY / OPENAI_API_KEY are set via `cf set-env` — never in this file

@@ -4,10 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-Install (editable, Python ≥3.11):
+Install (editable, Python ≥3.11). The base package has **no vector store backend** — pick an extra:
 ```bash
-pip install -e ".[dev]"          # dev tools
-pip install -e ".[hana]"         # SAP HANA Vector client
+pip install -e ".[dev]"          # dev tools (pulls in the chroma backend for tests)
+pip install -e ".[chroma]"       # local ChromaDB backend
+pip install -e ".[hana]"         # SAP HANA Cloud backend (slim install for BTP)
 ```
 
 Run the API (serves FastAPI + the static `frontend/` at `/`):

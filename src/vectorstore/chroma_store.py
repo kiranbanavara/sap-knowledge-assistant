@@ -1,6 +1,3 @@
-import chromadb
-from chromadb.config import Settings as ChromaSettings
-from langchain_chroma import Chroma
 from langchain_openai import OpenAIEmbeddings
 from langchain_core.documents import Document
 
@@ -17,6 +14,15 @@ class ChromaVectorStore(VectorStoreBase):
     """
 
     def __init__(self):
+        try:
+            import chromadb
+            from chromadb.config import Settings as ChromaSettings
+            from langchain_chroma import Chroma
+        except ImportError:
+            raise RuntimeError(
+                "ChromaDB dependencies not installed. Run: pip install '.[chroma]'"
+            )
+
         self._embeddings = OpenAIEmbeddings(
             model=settings.embedding_model,
             dimensions=settings.embedding_dimensions,

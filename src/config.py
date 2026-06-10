@@ -1,3 +1,6 @@
+import json
+import os
+
 from pydantic_settings import BaseSettings
 from pydantic import ConfigDict
 from typing import Literal
@@ -47,4 +50,62 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
 
 
-settings = Settings()
+def hana_credentials_from_vcap(raw_vcap: str | None) -> dict | None:
+    """
+    Extract HANA DB credentials from a Cloud Foundry VCAP_SERVICES payload.
+
+    Matches the first hana-flavoured binding that actually carries DB
+    credentials: a `hana` (hdi-shared/schema) instance or a user-provided
+    service named/tagged "hana". The `hana-cloud` admin binding exposes only
+    host + OAuth credentials (no DB user), so the host/user/password check
+    skips it.
+    """
+    if not raw_vcap:
+        return None
+    try:
+        services = json.loads(raw_vcap)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(services, dict):
+        return None
+
+    for label, instances in services.items():
+        if not isinstance(instances, list):
+            continue
+        for inst in instances:
+            creds = inst.get("credentials") or {}
+            tags = inst.get("tags") or []
+            name = inst.get("name") or ""
+            hana_flavoured = (
+                "hana" in label.lower()
+                or "hana" in name.lower()
+                or any("hana" in str(t).lower() for t in tags)
+            )
+            if not hana_flavoured:
+                continue
+            if not all(creds.get(k) for k in ("host", "user", "password")):
+                continue
+            return {
+                "hana_host": creds["host"],
+                "hana_port": int(creds.get("port") or 443),
+                "hana_user": creds["user"],
+                "hana_password": creds["password"],
+            }
+    return None
+
+
+def apply_vcap_credentials(settings: Settings) -> Settings:
+    """
+    On Cloud Foundry, fill HANA settings from the bound service.
+    Explicitly set env vars / .env values win over the binding.
+    """
+    if settings.hana_host:
+        return settings
+    creds = hana_credentials_from_vcap(os.environ.get("VCAP_SERVICES"))
+    if creds:
+        for key, value in creds.items():
+            setattr(settings, key, value)
+    return settings
+
+
+settings = apply_vcap_credentials(Settings())

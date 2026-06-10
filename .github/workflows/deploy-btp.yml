@@ -1,0 +1,57 @@
+# Deploy to SAP BTP Cloud Foundry on every push to main.
+#
+# Required GitHub repo secrets (Settings → Secrets and variables → Actions):
+#   CF_USERNAME — SAP ID email (trial has no technical user; rotate if it leaks)
+#   CF_PASSWORD — SAP ID password
+#
+# One-time setup (cf create-user-provided-service, cf set-env for API keys)
+# stays manual — this workflow only tests and pushes code.
+
+name: Deploy to SAP BTP
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: btp-deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install with dev extras
+        run: pip install -e ".[dev,hana]"
+      - name: Run tests
+        run: pytest
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cf CLI v8
+        run: |
+          curl -sL "https://packages.cloudfoundry.org/stable?release=linux64-binary&version=v8&source=github" -o cf.tgz
+          tar -xzf cf.tgz
+          sudo install cf8 /usr/local/bin/cf
+          cf --version
+      - name: cf push
+        env:
+          CF_USERNAME: ${{ secrets.CF_USERNAME }}
+          CF_PASSWORD: ${{ secrets.CF_PASSWORD }}
+        run: |
+          cf api https://api.cf.us10-001.hana.ondemand.com
+          cf auth "$CF_USERNAME" "$CF_PASSWORD"
+          cf target -o 8292b092trial -s dev
+          cf push
+      - name: Smoke test
+        run: |
+          sleep 10
+          curl -sf "https://sap-knowledge-assistant-optimistic-kob-bx.cfapps.us10-001.hana.ondemand.com/health"

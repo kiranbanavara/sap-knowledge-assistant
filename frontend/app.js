@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     try {
       // Setup fetch for streaming SSE
-      const response = await fetch('http://localhost:8000/chat', {
+      const response = await fetch('/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -133,7 +133,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (error) {
       console.error('Error fetching chat response:', error);
       const messageElement = document.getElementById(botMessageId).querySelector('.message-content');
-      messageElement.innerHTML = `<p style="color: #ff6b6b;"><i class="ri-error-warning-line"></i> Unable to reach the server. Is it running on http://localhost:8000?</p>`;
+      messageElement.innerHTML = `<p style="color: #ff6b6b;"><i class="ri-error-warning-line"></i> Unable to reach the server.</p>`;
       scrollToBottom();
     }
   });
