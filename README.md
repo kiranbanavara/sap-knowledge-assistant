@@ -4,6 +4,22 @@
 > Ask questions in plain language. Get grounded answers with source citations.  
 > ChromaDB by default — swap to SAP HANA Vector in 2 lines of config.
 
+**🚀 Live on SAP BTP:** https://sap-knowledge-assistant-optimistic-kob-bx.cfapps.us10-001.hana.ondemand.com
+
+---
+
+## Live deployment
+
+This project runs in production on **SAP BTP**:
+
+- **Runtime:** Cloud Foundry (us10 trial), Python buildpack, deployed with `cf push`
+- **Vector store:** SAP HANA Cloud **Vector Engine** (free tier) — the same code path that runs ChromaDB locally, switched by one env var
+- **Credentials:** HANA connection injected via a CF service binding (`VCAP_SERVICES`); LLM keys via app env
+- **Auth:** `/chat` and `/ingest` require an `X-API-Key` header (`/health` and the UI shell stay open)
+- **Knowledge base UI:** the ⚙️ icon in the app opens a panel to list, upload and delete documents — handy demo: ask a question the bot can't answer, upload the missing guide, ask again
+
+> Note: the trial database auto-stops nightly, so the demo may be briefly unavailable until it is woken up (`scripts/wake_hana.sh`).
+
 ---
 
 ## The problem this solves
@@ -37,7 +53,7 @@ Documents (PDF, DOCX, HTML, Markdown)
 
 ```bash
 # 1. Clone and install
-git clone https://github.com/yourusername/sap-knowledge-assistant
+git clone https://github.com/kiranbanavara/sap-knowledge-assistant
 cd sap-knowledge-assistant
 pip install -e ".[chroma]"      # local ChromaDB backend
 
@@ -60,6 +76,10 @@ curl -X POST http://localhost:8000/chat \
 ---
 
 ## API
+
+When the `API_KEY` env var is set (as on the BTP deployment), `/chat`, `/ingest`
+and `/documents` require the `X-API-Key: <key>` header. Locally it defaults to
+unset, so everything below works without the header.
 
 ### `POST /chat`
 
@@ -168,6 +188,28 @@ HANA_PASSWORD=your_password
 
 No code changes needed. The abstraction layer handles the rest.
 
+### Deploying to SAP BTP Cloud Foundry
+
+The repo ships with everything the deployed instance uses: `manifest.yml`,
+`Procfile`, `runtime.txt`, `requirements.txt` (slim `[hana]` install, no
+chromadb) and `.cfignore`. The short version:
+
+```bash
+# one-time: HANA credentials as a service binding, LLM keys as env vars
+cf create-user-provided-service sap-kb-hana-creds \
+  -p '{"host": "<hana-host>", "port": "443", "user": "<user>", "password": "<password>"}'
+
+cf push
+cf set-env sap-knowledge-assistant ANTHROPIC_API_KEY "<key>"
+cf set-env sap-knowledge-assistant OPENAI_API_KEY "<key>"
+cf set-env sap-knowledge-assistant API_KEY "<choose-a-key>"   # locks /chat and /ingest
+cf restart sap-knowledge-assistant
+```
+
+A GitHub Actions workflow (`.github/workflows/deploy-btp.yml`) runs the test
+suite and `cf push` on every push to `main` once `CF_USERNAME`/`CF_PASSWORD`
+secrets are configured.
+
 ---
 
 ## Supported document types
@@ -200,7 +242,7 @@ Filter by language at query time for more precise retrieval:
 |--------|----------|
 | Local (default) | Demo, development |
 | Docker Compose | Self-hosted, on-premise |
-| SAP BTP Cloud Foundry | Production, with HANA Vector |
+| **SAP BTP Cloud Foundry** | **Production, with HANA Vector — this is how the live instance runs** |
 | Azure / AWS | If SAP BTP is not available |
 
 ---
