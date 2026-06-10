@@ -7,9 +7,10 @@ FastAPI app — three endpoints:
 """
 
 import json
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, Security
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from fastapi.security.api_key import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -32,6 +33,15 @@ app.add_middleware(
 )
 
 assistant = KnowledgeAssistant()
+
+_api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+async def require_api_key(api_key: str | None = Security(_api_key_header)):
+    """Guards /chat and /ingest. No-op when settings.api_key is unset.
+    /health stays open — the CF health check depends on it."""
+    if settings.api_key and api_key != settings.api_key:
+        raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 
 # ── Request / Response models ──────────────────────────────────────────────
@@ -63,7 +73,7 @@ class HealthResponse(BaseModel):
 
 # ── Endpoints ──────────────────────────────────────────────────────────────
 
-@app.post("/chat", response_model=ChatResponse)
+@app.post("/chat", response_model=ChatResponse, dependencies=[Depends(require_api_key)])
 async def chat(request: ChatRequest):
     """
     Ask a question against the SAP knowledge base.
@@ -115,7 +125,7 @@ def _stream_response(request: ChatRequest):
     return StreamingResponse(generate(), media_type="text/event-stream")
 
 
-@app.post("/ingest", response_model=IngestResponse)
+@app.post("/ingest", response_model=IngestResponse, dependencies=[Depends(require_api_key)])
 async def ingest(
     file: UploadFile = File(...),
     process_area: str | None = Form(default=None),

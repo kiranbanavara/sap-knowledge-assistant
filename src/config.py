@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     # API
     api_host: str = "0.0.0.0"
     api_port: int = 8000
+    # When set, /chat and /ingest require this value in the X-API-Key header.
+    # Empty (default) disables auth — local dev and tests run open.
+    api_key: str = ""
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
 
 

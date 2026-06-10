@@ -149,3 +149,44 @@ class TestChromaFilterBuilding:
                 {"language": {"$eq": "en"}},
             ]
         }
+
+
+class TestApiKeyAuth:
+    """When settings.api_key is set, /chat and /ingest require X-API-Key.
+    /health must stay open — the CF health check probes it unauthenticated."""
+
+    @pytest.fixture
+    def locked_client(self, client, monkeypatch):
+        from src.config import settings
+        monkeypatch.setattr(settings, "api_key", "test-secret")
+        return client
+
+    def test_chat_without_key_rejected(self, locked_client):
+        response = locked_client.post("/chat", json={"question": "hi"})
+        assert response.status_code == 401
+
+    def test_chat_with_wrong_key_rejected(self, locked_client):
+        response = locked_client.post(
+            "/chat", json={"question": "hi"}, headers={"X-API-Key": "wrong"}
+        )
+        assert response.status_code == 401
+
+    def test_chat_with_correct_key_allowed(self, locked_client):
+        response = locked_client.post(
+            "/chat", json={"question": "hi"}, headers={"X-API-Key": "test-secret"}
+        )
+        assert response.status_code == 200
+
+    def test_ingest_without_key_rejected(self, locked_client):
+        response = locked_client.post(
+            "/ingest", files={"file": ("t.txt", b"hello", "text/plain")}
+        )
+        assert response.status_code == 401
+
+    def test_health_stays_open(self, locked_client):
+        response = locked_client.get("/health")
+        assert response.status_code == 200
+
+    def test_empty_api_key_disables_auth(self, client):
+        response = client.post("/chat", json={"question": "hi"})
+        assert response.status_code == 200

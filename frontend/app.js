@@ -55,18 +55,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
     try {
       // Setup fetch for streaming SSE
-      const response = await fetch('/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          question: question,
-          stream: true
-        })
-      });
+      let response = await sendChat(question);
+
+      // Deployment may require an API key — ask once, remember it
+      if (response.status === 401) {
+        const key = window.prompt('This deployment requires an API key:');
+        if (key && key.trim()) {
+          localStorage.setItem('sap_kb_api_key', key.trim());
+          response = await sendChat(question);
+        }
+      }
 
       if (!response.ok) {
+        if (response.status === 401) {
+          localStorage.removeItem('sap_kb_api_key');
+          throw new Error('Invalid API key');
+        }
         throw new Error(`Server returned ${response.status}`);
       }
 
@@ -137,6 +141,17 @@ document.addEventListener('DOMContentLoaded', () => {
       scrollToBottom();
     }
   });
+
+  function sendChat(question) {
+    const headers = { 'Content-Type': 'application/json' };
+    const apiKey = localStorage.getItem('sap_kb_api_key');
+    if (apiKey) headers['X-API-Key'] = apiKey;
+    return fetch('/chat', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ question: question, stream: true })
+    });
+  }
 
   function appendMessage(role, content, id = null, isRawHTML = false) {
     const msgDiv = document.createElement('div');
