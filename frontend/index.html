@@ -28,7 +28,7 @@
           <h1>SAP Knowledge Assistant</h1>
         </div>
         <div class="header-actions">
-          <button class="icon-btn tooltip" aria-label="Settings" data-tooltip="Settings">
+          <button id="settings-btn" class="icon-btn tooltip" aria-label="Settings" data-tooltip="Knowledge base">
             <i class="ri-settings-4-line"></i>
           </button>
         </div>
@@ -66,6 +66,50 @@
         </div>
       </form>
     </footer>
+  </div>
+
+  <!-- Knowledge Base panel (opened via the settings icon) -->
+  <div id="settings-overlay" class="settings-overlay" hidden>
+    <div class="settings-panel">
+      <div class="settings-header">
+        <h2><i class="ri-database-2-line"></i> Knowledge Base</h2>
+        <button id="settings-close" class="icon-btn" aria-label="Close"><i class="ri-close-line"></i></button>
+      </div>
+
+      <section class="settings-section">
+        <label class="section-label" for="api-key-input">API key</label>
+        <div class="api-key-row">
+          <input type="password" id="api-key-input" placeholder="X-API-Key" autocomplete="off" />
+          <button id="api-key-save" class="kb-btn">Save</button>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <div class="section-title-row">
+          <label class="section-label">Documents</label>
+          <span id="doc-count" class="doc-count"></span>
+        </div>
+        <ul id="doc-list" class="doc-list">
+          <li class="doc-empty">Loading…</li>
+        </ul>
+      </section>
+
+      <section class="settings-section">
+        <label class="section-label">Add document</label>
+        <input type="file" id="doc-file" accept=".pdf,.docx,.doc,.html,.htm,.txt,.md" />
+        <select id="doc-area">
+          <option value="">Auto-detect process area</option>
+          <option value="procure-to-pay">procure-to-pay</option>
+          <option value="order-to-cash">order-to-cash</option>
+          <option value="finance">finance</option>
+          <option value="inventory">inventory</option>
+          <option value="hr">hr</option>
+          <option value="general">general</option>
+        </select>
+        <button id="doc-upload" class="kb-btn kb-btn-primary"><i class="ri-upload-cloud-2-line"></i> Upload &amp; index</button>
+        <p id="upload-status" class="upload-status"></p>
+      </section>
+    </div>
   </div>
 
   <!-- Markdown Parser -->

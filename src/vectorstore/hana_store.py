@@ -140,6 +140,34 @@ class HanaVectorStore(VectorStoreBase):
         self._ensure_connection()
         return self._sql_scalar(f'SELECT COUNT(*) FROM "{self._store.table_name}"')
 
+    def list_sources(self) -> list[dict]:
+        self._ensure_connection()
+        meta = self._store.metadata_column
+        sql = (
+            f'SELECT JSON_VALUE("{meta}", \'$.source\') AS SRC,'
+            f' MAX(JSON_VALUE("{meta}", \'$.process_area\')),'
+            f' MAX(JSON_VALUE("{meta}", \'$.language\')),'
+            f' COUNT(*)'
+            f' FROM "{self._store.table_name}"'
+            f' GROUP BY JSON_VALUE("{meta}", \'$.source\')'
+            f' ORDER BY SRC'
+        )
+        cur = self._conn.cursor()
+        try:
+            cur.execute(sql)
+            rows = cur.fetchall()
+        finally:
+            cur.close()
+        return [
+            {
+                "source": row[0] or "unknown",
+                "process_area": row[1] or "general",
+                "language": row[2] or "en",
+                "chunks": int(row[3]),
+            }
+            for row in rows
+        ]
+
     def _sql_scalar(self, sql: str, params: list | None = None) -> int:
         cur = self._conn.cursor()
         try:

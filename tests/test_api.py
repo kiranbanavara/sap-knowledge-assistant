@@ -190,3 +190,40 @@ class TestApiKeyAuth:
     def test_empty_api_key_disables_auth(self, client):
         response = client.post("/chat", json={"question": "hi"})
         assert response.status_code == 200
+
+
+class TestDocumentEndpoints:
+    """GET /documents aggregates sources; DELETE removes one source's chunks."""
+
+    def test_list_documents(self, client):
+        with patch("src.api.main.get_vector_store") as gs:
+            gs.return_value.list_sources.return_value = [
+                {"source": "a.md", "process_area": "finance", "language": "en", "chunks": 3},
+                {"source": "b.pdf", "process_area": "hr", "language": "de", "chunks": 5},
+            ]
+            response = client.get("/documents")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body["documents"]) == 2
+        assert body["total_chunks"] == 8
+        assert body["documents"][0]["source"] == "a.md"
+
+    def test_delete_document(self, client):
+        with patch("src.api.main.get_vector_store") as gs:
+            gs.return_value.delete_by_source.return_value = 5
+            response = client.delete("/documents/a.md")
+        assert response.status_code == 200
+        assert response.json() == {"source": "a.md", "deleted_chunks": 5}
+        gs.return_value.delete_by_source.assert_called_once_with("a.md")
+
+    def test_delete_unknown_document_404(self, client):
+        with patch("src.api.main.get_vector_store") as gs:
+            gs.return_value.delete_by_source.return_value = 0
+            response = client.delete("/documents/nope.md")
+        assert response.status_code == 404
+
+    def test_documents_require_api_key_when_set(self, client, monkeypatch):
+        from src.config import settings
+        monkeypatch.setattr(settings, "api_key", "test-secret")
+        assert client.get("/documents").status_code == 401
+        assert client.delete("/documents/a.md").status_code == 401

@@ -123,3 +123,23 @@ class ChromaVectorStore(VectorStoreBase):
     def count(self) -> int:
         col = self._client.get_collection(settings.chroma_collection)
         return col.count()
+
+    def list_sources(self) -> list[dict]:
+        try:
+            col = self._client.get_collection(settings.chroma_collection)
+        except Exception:
+            return []
+
+        result = col.get(include=["metadatas"])
+        aggregated: dict[str, dict] = {}
+        for md in result.get("metadatas") or []:
+            md = md or {}
+            src = md.get("source", "unknown")
+            entry = aggregated.setdefault(src, {
+                "source": src,
+                "process_area": md.get("process_area", "general"),
+                "language": md.get("language", "en"),
+                "chunks": 0,
+            })
+            entry["chunks"] += 1
+        return sorted(aggregated.values(), key=lambda e: e["source"])

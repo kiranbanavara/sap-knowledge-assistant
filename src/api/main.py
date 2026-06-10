@@ -63,6 +63,24 @@ class IngestResponse(BaseModel):
     files_processed: int
     chunks_stored: int
     source: str
+    replaced_chunks: int = 0
+
+
+class DocumentInfo(BaseModel):
+    source: str
+    process_area: str
+    language: str
+    chunks: int
+
+
+class DocumentListResponse(BaseModel):
+    documents: list[DocumentInfo]
+    total_chunks: int
+
+
+class DocumentDeleteResponse(BaseModel):
+    source: str
+    deleted_chunks: int
 
 
 class HealthResponse(BaseModel):
@@ -137,11 +155,18 @@ async def ingest(
     Supported values: procure-to-pay, order-to-cash, finance, inventory, hr, general
     """
     content = await file.read()
+    filename = file.filename or "upload"
+
+    # Replace semantics: re-uploading a file must not duplicate its chunks.
+    try:
+        replaced = int(get_vector_store().delete_by_source(filename))
+    except Exception:
+        replaced = 0
 
     try:
         result = ingest_bytes(
             file_bytes=content,
-            filename=file.filename or "upload",
+            filename=filename,
             process_area=process_area,
         )
     except ValueError as e:
@@ -152,8 +177,37 @@ async def ingest(
     return IngestResponse(
         files_processed=result["files_processed"],
         chunks_stored=result["chunks_stored"],
-        source=result.get("source", file.filename or "upload"),
+        source=result.get("source", filename),
+        replaced_chunks=replaced,
     )
+
+
+@app.get("/documents", response_model=DocumentListResponse, dependencies=[Depends(require_api_key)])
+async def list_documents():
+    """List ingested source documents, aggregated from chunk metadata."""
+    try:
+        docs = get_vector_store().list_sources()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    return DocumentListResponse(
+        documents=[DocumentInfo(**d) for d in docs],
+        total_chunks=sum(d["chunks"] for d in docs),
+    )
+
+
+@app.delete("/documents/{source}", response_model=DocumentDeleteResponse, dependencies=[Depends(require_api_key)])
+async def delete_document(source: str):
+    """Remove every chunk belonging to one source document."""
+    try:
+        deleted = int(get_vector_store().delete_by_source(source))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    if deleted == 0:
+        raise HTTPException(status_code=404, detail=f"No chunks found for source '{source}'")
+
+    return DocumentDeleteResponse(source=source, deleted_chunks=deleted)
 
 
 @app.get("/health", response_model=HealthResponse)

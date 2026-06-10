@@ -79,19 +79,19 @@ def ingest_bytes(
     process_area: str | None = None,
 ) -> dict:
     """Ingest a file received via API upload (bytes)."""
-    import tempfile, os
+    import tempfile
 
-    suffix = Path(filename).suffix
-    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-        tmp.write(file_bytes)
-        tmp_path = tmp.name
-
-    try:
+    # The file must carry its real name inside the temp dir: loaders write
+    # Path.name into chunk metadata as `source`, which citations, the
+    # document list and delete_by_source all key on.
+    safe_name = Path(filename).name or "upload"
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir) / safe_name
+        tmp_path.write_bytes(file_bytes)
         result = ingest_file(tmp_path, process_area=process_area)
-        result["source"] = filename
-        return result
-    finally:
-        os.unlink(tmp_path)
+
+    result["source"] = safe_name
+    return result
 
 
 # ── Sync pipeline (manifest-aware) ─────────────────────────────────────────

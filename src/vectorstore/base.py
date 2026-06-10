@@ -58,3 +58,11 @@ class VectorStoreBase(ABC):
     def count(self) -> int:
         """Return number of chunks currently stored."""
         ...
+
+    @abstractmethod
+    def list_sources(self) -> list[dict]:
+        """
+        Return one entry per ingested source file, aggregated over its chunks:
+        {source, process_area, language, chunks}. Sorted by source.
+        """
+        ...

@@ -142,16 +142,143 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  function sendChat(question) {
-    const headers = { 'Content-Type': 'application/json' };
+  function apiHeaders(extra = {}) {
+    const headers = { ...extra };
     const apiKey = localStorage.getItem('sap_kb_api_key');
     if (apiKey) headers['X-API-Key'] = apiKey;
+    return headers;
+  }
+
+  function sendChat(question) {
     return fetch('/chat', {
       method: 'POST',
-      headers,
+      headers: apiHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ question: question, stream: true })
     });
   }
+
+  // ── Knowledge Base panel ──────────────────────────────────────────────
+  const settingsBtn = document.getElementById('settings-btn');
+  const settingsOverlay = document.getElementById('settings-overlay');
+  const settingsClose = document.getElementById('settings-close');
+  const apiKeyInput = document.getElementById('api-key-input');
+  const apiKeySave = document.getElementById('api-key-save');
+  const docList = document.getElementById('doc-list');
+  const docCount = document.getElementById('doc-count');
+  const docFile = document.getElementById('doc-file');
+  const docArea = document.getElementById('doc-area');
+  const docUpload = document.getElementById('doc-upload');
+  const uploadStatus = document.getElementById('upload-status');
+
+  settingsBtn.addEventListener('click', () => {
+    settingsOverlay.hidden = false;
+    apiKeyInput.value = localStorage.getItem('sap_kb_api_key') || '';
+    loadDocuments();
+  });
+  settingsClose.addEventListener('click', () => { settingsOverlay.hidden = true; });
+  settingsOverlay.addEventListener('click', (e) => {
+    if (e.target === settingsOverlay) settingsOverlay.hidden = true;
+  });
+
+  apiKeySave.addEventListener('click', () => {
+    const key = apiKeyInput.value.trim();
+    if (key) localStorage.setItem('sap_kb_api_key', key);
+    else localStorage.removeItem('sap_kb_api_key');
+    loadDocuments();
+  });
+
+  async function loadDocuments() {
+    docList.innerHTML = '<li class="doc-empty">Loading…</li>';
+    docCount.innerText = '';
+    try {
+      const response = await fetch('/documents', { headers: apiHeaders() });
+      if (response.status === 401) {
+        docList.innerHTML = '<li class="doc-empty">Enter the API key above to manage documents.</li>';
+        return;
+      }
+      if (!response.ok) throw new Error(`Server returned ${response.status}`);
+      const data = await response.json();
+      renderDocuments(data);
+    } catch (err) {
+      console.error('Error loading documents:', err);
+      docList.innerHTML = '<li class="doc-empty">Could not load documents.</li>';
+    }
+  }
+
+  function renderDocuments(data) {
+    docCount.innerText = `${data.documents.length} docs · ${data.total_chunks} chunks`;
+    if (data.documents.length === 0) {
+      docList.innerHTML = '<li class="doc-empty">No documents yet — upload one below.</li>';
+      return;
+    }
+    docList.innerHTML = '';
+    data.documents.forEach(doc => {
+      const li = document.createElement('li');
+      li.className = 'doc-item';
+      li.innerHTML = `
+        <i class="ri-file-text-line doc-icon"></i>
+        <div class="doc-meta">
+          <span class="doc-name"></span>
+          <span class="doc-detail">${doc.process_area} · ${doc.language} · ${doc.chunks} chunks</span>
+        </div>
+        <button class="icon-btn doc-delete" aria-label="Delete document"><i class="ri-delete-bin-6-line"></i></button>
+      `;
+      li.querySelector('.doc-name').innerText = doc.source;
+      li.querySelector('.doc-delete').addEventListener('click', () => deleteDocument(doc.source));
+      docList.appendChild(li);
+    });
+  }
+
+  async function deleteDocument(source) {
+    if (!window.confirm(`Remove "${source}" from the knowledge base?`)) return;
+    try {
+      const response = await fetch(`/documents/${encodeURIComponent(source)}`, {
+        method: 'DELETE',
+        headers: apiHeaders()
+      });
+      if (!response.ok) throw new Error(`Server returned ${response.status}`);
+      loadDocuments();
+    } catch (err) {
+      console.error('Error deleting document:', err);
+      uploadStatus.innerText = 'Delete failed.';
+    }
+  }
+
+  docUpload.addEventListener('click', async () => {
+    const file = docFile.files[0];
+    if (!file) {
+      uploadStatus.innerText = 'Choose a file first.';
+      return;
+    }
+    const formData = new FormData();
+    formData.append('file', file);
+    if (docArea.value) formData.append('process_area', docArea.value);
+
+    docUpload.disabled = true;
+    uploadStatus.innerText = `Indexing ${file.name}… (embedding can take a moment)`;
+    try {
+      const response = await fetch('/ingest', {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: formData
+      });
+      if (!response.ok) {
+        const detail = await response.json().catch(() => ({}));
+        throw new Error(detail.detail || `Server returned ${response.status}`);
+      }
+      const result = await response.json();
+      uploadStatus.innerText = result.replaced_chunks > 0
+        ? `Re-indexed ${result.source}: ${result.chunks_stored} chunks (replaced ${result.replaced_chunks}).`
+        : `Indexed ${result.source}: ${result.chunks_stored} chunks.`;
+      docFile.value = '';
+      loadDocuments();
+    } catch (err) {
+      console.error('Upload failed:', err);
+      uploadStatus.innerText = `Upload failed: ${err.message}`;
+    } finally {
+      docUpload.disabled = false;
+    }
+  });
 
   function appendMessage(role, content, id = null, isRawHTML = false) {
     const msgDiv = document.createElement('div');
